@@ -8,6 +8,7 @@ stream URLs from an external M3U source to produce:
 """
 
 import re
+import sys
 import unicodedata
 from datetime import datetime, timedelta, time, timezone
 
@@ -229,7 +230,15 @@ def build_m3u(channels: list) -> str:
 
 def main():
     # 1. Fetch & parse M3U stream source
-    m3u_by_name, m3u_by_slug = fetch_m3u(M3U_SOURCE)
+    # ponytail: m3u source (apsattv) goes down periodically. A dead source used
+    # to crash the whole run (exit 1) -> red CI + notification spam, and no commit.
+    # On any network failure, keep the already-committed epg.xml/playlist.m3u and
+    # exit 0; the next scheduled run updates normally once the source is back.
+    try:
+        m3u_by_name, m3u_by_slug = fetch_m3u(M3U_SOURCE)
+    except requests.exceptions.RequestException as e:
+        print(f"WARNING: m3u source unreachable ({e}); keeping existing files, skipping update.")
+        sys.exit(0)
 
     # 2. Build Rakuten EPG API URL
     epg_start, epg_end = get_epg_window()
